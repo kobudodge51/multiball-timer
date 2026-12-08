@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>マルチボールタイマー</title>
+<style>
+  :root{
+    --bg1:#1a2030;--bg0:#07090f;--line:#232b3c;--mute:#7d8699;--txt:#f2f4f8;
+    --panel-a:#0d1119;--panel-b:#080b12;--digit:#ffffff;--digit-glow:rgba(255,255,255,.55);
+    --in-bg:#0d1119;--in-line:#3a4358;--dim:#4a5266;
+    --set-a:#120e06;--set-b:#0a0804;--set-line:#3d2e12;--set-head:#a8823f;--set-txt:#f3d9a4;
+    --score-a:#0d1119;--score-b:#080b12;
+    --amber:#ffb020;
+  }
+  body.light{
+    --bg1:#ffffff;--bg0:#e9edf4;--line:#d3d9e4;--mute:#5b6478;--txt:#0b0f1a;
+    --panel-a:#ffffff;--panel-b:#f3f6fb;--digit:#0b0f1a;--digit-glow:rgba(11,15,26,.12);
+    --in-bg:#ffffff;--in-line:#b8c0d0;--dim:#8a93a6;
+    --set-a:#fff8ea;--set-b:#fdf1d9;--set-line:#e8c98f;--set-head:#8a5a06;--set-txt:#7a4f05;
+    --score-a:#ffffff;--score-b:#f3f6fb;
+    --amber:#d97a06;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(120% 70% at 50% 0%,var(--bg1) 0%,var(--bg0) 62%);color:var(--txt);font-family:"Noto Sans JP","Hiragino Sans",sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased;user-select:none;touch-action:manipulation}
+  button,input,select{touch-action:manipulation}
+  .wrap{min-height:100vh;display:flex;flex-direction:column;gap:8px;padding:12px 14px 14px;max-width:1280px;margin:0 auto}
+  input,select{background:var(--in-bg);color:var(--txt);border:1px solid var(--in-line);padding:6px 8px;font:inherit;font-size:14px;border-radius:0}
+  input:focus,select:focus,button:focus-visible{outline:2px solid var(--txt);outline-offset:2px}
+  [hidden]{display:none !important}
+
+  /* 光沢ボタン共通 */
+  .gb{position:relative;overflow:hidden;border:0;border-radius:12px;color:#fff;font-family:inherit;font-weight:700;letter-spacing:.08em;cursor:pointer;transition:transform .08s ease,filter .15s ease;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(0,0,0,.28),0 8px 16px rgba(0,0,0,.35)}
+  .gb::before{content:"";position:absolute;left:4%;right:4%;top:3px;height:46%;border-radius:10px 10px 40% 40%/10px 10px 22px 22px;background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,.05));pointer-events:none}
+  .gb:hover{filter:brightness(1.08)}
+  .gb:active{transform:translateY(2px);box-shadow:inset 0 2px 8px rgba(0,0,0,.45),0 3px 8px rgba(0,0,0,.4)}
+  .gb.silver{color:#07090f;background:linear-gradient(180deg,#ffffff 0%,#e4eaf5 42%,#9aa6bf 100%)}
+  .gb.amber{color:#1a1204;background:linear-gradient(180deg,#ffe08a 0%,#ffb020 48%,#d97a06 100%)}
+  .gb.pause{color:#fff;background:linear-gradient(180deg,#ff9b9b 0%,#ff4545 48%,#a81818 100%)}
+  .gb.graphite{color:#e6ebf5;background:linear-gradient(180deg,#5b6578 0%,#2c3446 52%,#151a26 100%)}
+  .gb.teal{color:#04130d;background:linear-gradient(180deg,#b6ffe6 0%,#2ee3a8 48%,#0c8a66 100%)}
+  .gb.amber-dim{color:#f3d9a4;background:linear-gradient(180deg,#6b5224 0%,#3a2c12 52%,#1b1407 100%)}
+  body.light .gb.graphite{color:#f4f6fb}
+  body.light .gb.amber-dim{color:#fff3d6}
+
+  .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .match{width:100%;font-size:15px;letter-spacing:.04em}
+  .tools{display:flex;gap:6px;align-items:center}
+  .tools .gb{height:30px;padding:0 12px;font-size:11px;border-radius:9px;white-space:nowrap}
+
+  .teams{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
+  .team{display:flex;flex-direction:column;gap:4px}
+  .team.r{align-items:flex-end}
+  .team input{font-size:17px;font-weight:700;width:100%}
+  .team.r input{text-align:right}
+  .team input.cty{font-size:12px;letter-spacing:.1em;color:var(--mute);font-weight:400}
+  .vs{font-family:"Orbitron",monospace;font-size:12px;font-weight:700;color:var(--dim)}
+
+  /* 前半・後半の得点（小さい枠） */
+  .halves{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .halves .hf{display:flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.08em;color:var(--mute)}
+  .halves .hf.r{justify-content:flex-end}
+  .halves input{width:52px;height:28px;padding:2px 4px;text-align:center;font-family:"Orbitron",monospace;font-size:13px;font-weight:700}
+
+  /* セットカウント（数字・タップで増減、0〜99） */
+  .scorebar{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;background:linear-gradient(180deg,var(--score-a),var(--score-b));border:1px solid var(--line);padding:8px 12px}
+  .sc{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .sc .num{font-family:"Orbitron",monospace;font-weight:900;font-size:clamp(48px,16vw,84px);line-height:1;color:var(--digit);text-shadow:0 0 12px var(--digit-glow);font-variant-numeric:tabular-nums;cursor:pointer}
+  .sc .row{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+  .sc .row button{height:38px;font-size:20px;padding:0}
+  .sc .lbl{font-size:11px;letter-spacing:.14em;color:var(--mute)}
+  .mid{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .mid .setno{font-family:"Orbitron",monospace;font-size:11px;letter-spacing:.2em;color:var(--mute)}
+  .mid .big{font-family:"Orbitron",monospace;font-size:24px;font-weight:700;color:var(--dim)}
+
+  .both{display:flex;justify-content:center}
+  .both .gb{height:36px;width:min(360px,100%);font-size:13px;border-radius:11px}
+
+  .panel{position:relative;background:linear-gradient(180deg,var(--panel-a),var(--panel-b));border:1px solid var(--line);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}
+  .panel.set{background:linear-gradient(180deg,var(--set-a),var(--set-b));border-color:var(--set-line)}
+  .phead{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:.12em;color:var(--mute);gap:8px}
+  .panel.set .phead{color:var(--set-head)}
+  .ph-r{display:flex;gap:6px;align-items:center}
+  .ph-r select{font-size:13px;padding:4px 6px}
+  .tgl{height:28px;padding:0 10px;font-size:11px;border-radius:8px}
+  .custom{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .custom input{width:68px;text-align:center;font-family:"Orbitron",monospace;font-size:17px;padding:4px}
+  .custom span{font-size:12px;color:var(--mute)}
+  .custom .gb{height:32px;padding:0 14px;font-size:12px;border-radius:9px}
+  .disp{font-family:"Orbitron",monospace;font-weight:900;font-size:clamp(60px,21vw,92px);line-height:1;text-align:center;color:var(--digit);letter-spacing:.04em;white-space:nowrap;text-shadow:0 0 10px var(--digit-glow);font-variant-numeric:tabular-nums}
+  .panel.set .disp{color:var(--amber);font-size:clamp(46px,15vw,68px);text-shadow:0 0 10px rgba(255,176,32,.4)}
+  body.light .panel.set .disp{text-shadow:none}
+  .panel.done .disp{animation:blink .5s steps(2,start) infinite}
+  @keyframes blink{to{visibility:hidden}}
+  .adj{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .adj .gb{height:28px;font-size:12px;border-radius:9px}
+  .btns{display:grid;grid-template-columns:1fr 76px;gap:6px}
+  .btns .gb{height:34px;font-size:13px;border-radius:10px}
+  .btns .gb.rst{font-size:11px}
+  .foot{margin-top:auto;display:flex;justify-content:space-between;font-size:11px;letter-spacing:.12em;color:var(--dim);flex-wrap:wrap;gap:6px;align-items:center}
+  .note{font-size:11px;color:var(--dim);letter-spacing:.04em;line-height:1.5;margin:0}
+
+  @media (orientation:landscape) and (min-width:900px){
+    .wrap{height:100vh;min-height:0;gap:6px}
+    .disp{font-size:min(28vw,280px)}
+    .panel.set .disp{font-size:min(16vw,160px)}
+    .panel{flex:1;justify-content:center}
+    .panel.match{flex:1.7}
+    .panel.set{flex:1}
+    .btns .gb{height:38px;font-size:14px}
+    .sc .num{font-size:min(8vw,120px)}
+    .note{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <input class="match" id="matchName" list="matchList" value="予選リーグ 1試合目" aria-label="試合名">
+    <datalist id="matchList">
+      <option value="予選リーグ 1試合目"><option value="予選リーグ 2試合目"><option value="準決勝"><option value="決勝"><option value="3位決定戦">
+    </datalist>
+    <div class="tools">
+      <button class="gb graphite" id="themeBtn" aria-label="画面の色を切り替える">ライト</button>
+      <button class="gb graphite" id="shareBtn" aria-label="このページを共有する">共有</button>
+    </div>
+  </div>
+
+  <div class="teams">
+    <div class="team">
+      <input id="teamA" value="チーム名A" aria-label="チームA名">
+      <input class="cty" id="ctyA" value="日本" aria-label="チームAの国名">
+    </div>
+    <div class="vs">VS</div>
+    <div class="team r">
+      <input id="teamB" value="チーム名B" aria-label="チームB名">
+      <input class="cty" id="ctyB" value="国名B" aria-label="チームBの国名">
+    </div>
+  </div>
+
+  <div class="halves">
+    <div class="hf">前半 <input type="number" id="h1A" min="0" max="99" inputmode="numeric" aria-label="チームAの前半得点"> 後半 <input type="number" id="h2A" min="0" max="99" inputmode="numeric" aria-label="チームAの後半得点"></div>
+    <div class="hf r">前半 <input type="number" id="h1B" min="0" max="99" inputmode="numeric" aria-label="チームBの前半得点"> 後半 <input type="number" id="h2B" min="0" max="99" inputmode="numeric" aria-label="チームBの後半得点"></div>
+  </div>
+
+  <!-- セットカウント（数字・タップで増減、0〜99） -->
+  <div class="scorebar">
+    <div class="sc">
+      <span class="lbl" id="lblA">チームA</span>
+      <span class="num" id="numA" aria-live="polite">0</span>
+      <div class="row">
+        <button class="gb graphite" id="minusA" aria-label="チームAのセット数を減らす">−</button>
+        <button class="gb teal" id="plusA" aria-label="チームAのセット数を増やす">＋</button>
+      </div>
+    </div>
+    <div class="mid">
+      <span class="setno">SET</span>
+      <span class="big" id="setNo">1</span>
+    </div>
+    <div class="sc">
+      <span class="lbl" id="lblB">チームB</span>
+      <span class="num" id="numB" aria-live="polite">0</span>
+      <div class="row">
+        <button class="gb graphite" id="minusB" aria-label="チームBのセット数を減らす">−</button>
+        <button class="gb teal" id="plusB" aria-label="チームBのセット数を増やす">＋</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="both">
+    <button class="gb silver" id="gBoth" aria-label="両方のタイマーを開始または一時停止">両方 START</button>
+  </div>
+
+  <!-- 試合タイマー -->
+  <section class="panel match" id="pMatch">
+    <div class="phead">
+      <span>試合時間</span>
+      <div class="ph-r">
+        <select id="selMatch" aria-label="試合時間を選ぶ"></select>
+        <button class="gb graphite tgl" id="mToggle" aria-label="試合時間を自由に入力">自由</button>
+      </div>
+    </div>
+    <div class="custom" id="cMatch" hidden>
+      <input type="number" id="mMin" min="0" max="180" inputmode="numeric" value="20" aria-label="試合時間の分">
+      <span>分</span>
+      <input type="number" id="mSec" min="0" max="59" inputmode="numeric" value="0" aria-label="試合時間の秒">
+      <span>秒</span>
+      <button class="gb graphite" id="mApply">適用</button>
+    </div>
+    <div class="disp" id="dMatch">20:00</div>
+    <div class="adj">
+      <button class="gb graphite" id="mMinus1" aria-label="試合時間を1秒戻す">−1秒</button>
+      <button class="gb graphite" id="mPlus1" aria-label="試合時間を1秒進める">+1秒</button>
+    </div>
+    <div class="btns">
+      <button class="gb silver" id="gMatch" aria-label="試合タイマー開始">START</button>
+      <button class="gb graphite rst" id="rMatch" aria-label="試合タイマーリセット">RESET</button>
+    </div>
+  </section>
+
+  <!-- セットタイマー -->
+  <section class="panel set" id="pSet">
+    <div class="phead">
+      <span>セット時間</span>
+      <div class="ph-r">
+        <select id="selSet" aria-label="セット時間を選ぶ"></select>
+        <button class="gb amber-dim tgl" id="sToggle" aria-label="セット時間を自由に入力">自由</button>
+      </div>
+    </div>
+    <div class="custom" id="cSet" hidden>
+      <input type="number" id="sMin" min="0" max="180" inputmode="numeric" value="3" aria-label="セット時間の分">
+      <span>分</span>
+      <input type="number" id="sSec" min="0" max="59" inputmode="numeric" value="0" aria-label="セット時間の秒">
+      <span>秒</span>
+      <button class="gb amber-dim" id="sApply">適用</button>
+    </div>
+    <div class="disp" id="dSet">03:00</div>
+    <div class="adj">
+      <button class="gb amber-dim" id="sMinus1" aria-label="セット時間を1秒戻す">−1秒</button>
+      <button class="gb amber-dim" id="sPlus1" aria-label="セット時間を1秒進める">+1秒</button>
+    </div>
+    <div class="btns">
+      <button class="gb amber" id="gSet" aria-label="セットタイマー開始">START</button>
+      <button class="gb amber-dim rst" id="rSet" aria-label="セットタイマーリセット">RESET</button>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span id="court">COURT 1</span>
+  </div>
+  <p class="note">タイマーは残り時間を端末に保存します。画面を閉じて開き直しても、正しい残り時間から再開します。</p>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const MAX_SEC = 180 * 60;
+  let audioCtx = null;
+  let ready = false; // タイマー生成後に両方ボタンの表示を更新するためのフラグ
+
+  function beep(){
+    try{
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      [0,0.35,0.7].forEach(t=>{
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.25, audioCtx.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + t + 0.3);
+        o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.3);
+      });
+    }catch(e){}
+  }
+
+  function notify(text){
+    try{
+      if ('Notification' in window && Notification.permission === 'granted'){
+        new Notification('マルチボールタイマー', { body: text });
+      }
+    }catch(e){}
+  }
+
+  function fmt(sec){
+    sec = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(sec/60), s = sec%60;
+    return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  }
+
+  // 画面を点けたままにする（実行中のみ、対応ブラウザだけ）
+  let wakeLock = null;
+  function anyRunning(){ return timers.some(t => t.running); }
+  async function keepAwake(){
+    try{
+      if (anyRunning() && 'wakeLock' in navigator && !wakeLock){
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!anyRunning() && wakeLock){
+        await wakeLock.release(); wakeLock = null;
+      }
+    }catch(e){}
+  }
+
+  // 残り時間は「終了時刻（endAt）」で持つので、画面を閉じている間も時間は進む
+  function Timer(o){
+    this.key = o.key;
+    this.label = o.label;
+    this.total = o.defaultMin * 60;
+    this.remain = this.total;
+    this.running = false;
+    this.endAt = 0;
+    this.disp = o.disp; this.panel = o.panel; this.goBtn = o.goBtn; this.rstBtn = o.rstBtn;
+    this.timer = null;
+    this.restore();
+    this.render();
+  }
+  Timer.prototype.save = function(){
+    try{
+      localStorage.setItem(this.key, JSON.stringify({total:this.total, remain:this.remain, running:this.running, endAt:this.endAt}));
+    }catch(e){}
+  };
+  Timer.prototype.restore = function(){
+    try{
+      const s = JSON.parse(localStorage.getItem(this.key));
+      if (!s) return;
+      this.total = s.total;
+      if (s.running){
+        this.running = true;
+        this.endAt = s.endAt;
+        this.resync();
+        if (this.running) this.timer = setInterval(() => this.tick(), 200);
+      } else {
+        this.remain = s.remain;
+      }
+    }catch(e){}
+  };
+  Timer.prototype.resync = function(){
+    if (!this.running) return;
+    this.remain = (this.endAt - Date.now())/1000;
+    if (this.remain <= 0) this.finish();
+    else this.render();
+  };
+  Timer.prototype.tick = function(){ this.resync(); };
+  Timer.prototype.finish = function(){
+    this.remain = 0; this.running = false; clearInterval(this.timer);
+    beep();
+    notify(this.label + ' が終了しました');
+    this.save(); keepAwake(); this.render();
+  };
+  Timer.prototype.render = function(){
+    this.disp.textContent = fmt(this.remain);
+    this.goBtn.textContent = this.running ? 'PAUSE' : 'START';
+    this.goBtn.classList.toggle('pause', this.running);
+    this.goBtn.classList.toggle('silver', !this.running && this.goBtn.dataset.kind === 'silver');
+    this.goBtn.classList.toggle('amber', !this.running && this.goBtn.dataset.kind === 'amber');
+    this.goBtn.setAttribute('aria-label', this.running ? '一時停止' : '開始');
+    this.panel.classList.toggle('done', !this.running && this.remain === 0);
+  };
+  Timer.prototype.start = function(){
+    if (this.running) return;
+    if (this.remain <= 0){ this.remain = this.total; }
+    if ('Notification' in window && Notification.permission === 'default'){
+      try{ Notification.requestPermission(); }catch(e){}
+    }
+    this.running = true;
+    this.endAt = Date.now() + this.remain*1000;
+    this.timer = setInterval(() => this.tick(), 200);
+    this.save(); keepAwake(); this.render();
+  };
+  Timer.prototype.pause = function(){
+    if (!this.running) return;
+    this.remain = Math.max(0, (this.endAt - Date.now())/1000);
+    this.running = false; clearInterval(this.timer);
+    this.save(); keepAwake(); this.render();
+  };
+  Timer.prototype.toggle = function(){ this.running ? this.pause() : this.start(); };
+  Timer.prototype.reset = function(){
+    this.running = false; clearInterval(this.timer);
+    this.remain = this.total;
+    this.save(); keepAwake(); this.render();
+  };
+  // 1秒単位の微調整（動いていても止まっていても使える）
+  Timer.prototype.adjust = function(d){
+    if (this.running){
+      this.endAt += d*1000;
+      this.resync();
+    } else {
+      this.remain = Math.min(MAX_SEC, Math.max(0, this.remain + d));
+      this.render();
+    }
+    this.save();
+  };
+  // 時間の変更（秒単位、1秒〜180分）
+  Timer.prototype.setTotal = function(sec){
+    sec = Math.min(MAX_SEC, Math.max(1, Math.round(sec)));
+    this.total = sec;
+    if (!this.running) this.remain = sec;
+    this.save(); this.render();
+  };
+
+  function fillSelect(sel, mins, def){
+    mins.forEach(m=>{
+      const op = document.createElement('option');
+      op.value = m; op.textContent = m + '分';
+      if (m === def) op.selected = true;
+      sel.appendChild(op);
+    });
+  }
+  fillSelect($('selMatch'), [5,10,15,20,25,30], 20);
+  fillSelect($('selSet'), [1,2,3,4,5], 3);
+
+  $('gMatch').dataset.kind = 'silver';
+  $('gSet').dataset.kind = 'amber';
+  const match = new Timer({key:'mbt-match', label:'試合時間', defaultMin:20, disp:$('dMatch'), panel:$('pMatch'), goBtn:$('gMatch'), rstBtn:$('rMatch')});
+  const set = new Timer({key:'mbt-set', label:'セット時間', defaultMin:3, disp:$('dSet'), panel:$('pSet'), goBtn:$('gSet'), rstBtn:$('rSet')});
+  const timers = [match, set];
+
+  $('gMatch').onclick = () => match.toggle();
+  $('rMatch').onclick = () => match.reset();
+  $('gSet').onclick = () => set.toggle();
+  $('rSet').onclick = () => set.reset();
+  $('mMinus1').onclick = () => match.adjust(-1);
+  $('mPlus1').onclick = () => match.adjust(1);
+  $('sMinus1').onclick = () => set.adjust(-1);
+  $('sPlus1').onclick = () => set.adjust(1);
+
+  // 両方まとめて開始・一時停止（どちらかが動いていれば両方止める）
+  function renderBoth(){
+    const on = anyRunning();
+    $('gBoth').textContent = on ? '両方 PAUSE' : '両方 START';
+    $('gBoth').classList.toggle('pause', on);
+    $('gBoth').classList.toggle('silver', !on);
+  }
+  $('gBoth').onclick = () => {
+    if (anyRunning()){ timers.forEach(t => t.pause()); }
+    else { timers.forEach(t => t.start()); }
+    renderBoth();
+  };
+  // 各タイマーの操作後も両方ボタンの表示を合わせる
+  const origRender = Timer.prototype.render;
+  Timer.prototype.render = function(){ origRender.call(this); if (ready) renderBoth(); };
+  ready = true;
+  renderBoth();
+
+  // プリセット選択
+  $('selMatch').onchange = e => match.setTotal(Number(e.target.value) * 60);
+  $('selSet').onchange = e => set.setTotal(Number(e.target.value) * 60);
+
+  // 自由入力
+  function toggleCustom(id){ const el = $(id); el.hidden = !el.hidden; }
+  $('mToggle').onclick = () => toggleCustom('cMatch');
+  $('sToggle').onclick = () => toggleCustom('cSet');
+  function customSec(minId, secId){
+    const m = parseInt($(minId).value || '0', 10);
+    const s = parseInt($(secId).value || '0', 10);
+    return (Math.max(0, m) * 60) + Math.min(59, Math.max(0, s));
+  }
+  $('mApply').onclick = () => { const sec = customSec('mMin','mSec'); if (sec > 0) match.setTotal(sec); };
+  $('sApply').onclick = () => { const sec = customSec('sMin','sSec'); if (sec > 0) set.setTotal(sec); };
+
+  // 画面に戻ったときは残り時間を計算し直す
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible'){
+      timers.forEach(t => t.resync());
+      keepAwake();
+    }
+  });
+
+  // セットカウント（0〜99）
+  const score = {A:0, B:0};
+  function renderScore(){
+    $('numA').textContent = score.A;
+    $('numB').textContent = score.B;
+    $('setNo').textContent = score.A + score.B + 1;
+  }
+  function bump(team, d){
+    score[team] = Math.min(99, Math.max(0, score[team] + d));
+    renderScore();
+  }
+  $('plusA').onclick = () => bump('A', 1);
+  $('minusA').onclick = () => bump('A', -1);
+  $('plusB').onclick = () => bump('B', 1);
+  $('minusB').onclick = () => bump('B', -1);
+  $('numA').onclick = () => bump('A', 1);
+  $('numB').onclick = () => bump('B', 1);
+  renderScore();
+
+  // 前半・後半の得点（0〜99に丸める）
+  ['h1A','h2A','h1B','h2B'].forEach(id => {
+    const el = $(id);
+    el.addEventListener('change', () => {
+      let v = parseInt(el.value, 10);
+      if (isNaN(v)) v = 0;
+      el.value = Math.min(99, Math.max(0, v));
+    });
+  });
+
+  // チーム名をラベルに反映
+  function syncLabels(){
+    $('lblA').textContent = $('teamA').value || 'チームA';
+    $('lblB').textContent = $('teamB').value || 'チームB';
+  }
+  ['teamA','teamB'].forEach(id => $(id).addEventListener('input', syncLabels));
+  syncLabels();
+
+  // 画面の色（ダーク／ライト）
+  function applyTheme(light){
+    document.body.classList.toggle('light', light);
+    $('themeBtn').textContent = light ? 'ダーク' : 'ライト';
+    try{ localStorage.setItem('mbt-theme', light ? 'light' : 'dark'); }catch(e){}
+  }
+  $('themeBtn').onclick = () => applyTheme(!document.body.classList.contains('light'));
+  try{ applyTheme(localStorage.getItem('mbt-theme') === 'light'); }catch(e){ applyTheme(false); }
+
+  // 共有
+  $('shareBtn').onclick = async () => {
+    const data = { title: 'マルチボールタイマー', text: 'マルチボールタイマー', url: location.href };
+    try{
+      if (navigator.share){ await navigator.share(data); return; }
+      await navigator.clipboard.writeText(location.href);
+      $('shareBtn').textContent = 'コピー済み';
+      setTimeout(() => { $('shareBtn').textContent = '共有'; }, 1500);
+    }catch(e){}
+  };
+
+  keepAwake();
+})();
+</script>
+</body>
+</html>
