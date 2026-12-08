@@ -183,7 +183,7 @@
       </div>
     </div>
     <div class="custom" id="cMatch" hidden>
-      <input type="number" id="mMin" min="0" max="180" inputmode="numeric" value="20" aria-label="試合時間の分">
+      <input type="number" id="mMin" min="0" max="99" inputmode="numeric" value="20" aria-label="試合時間の分">
       <span>分</span>
       <input type="number" id="mSec" min="0" max="59" inputmode="numeric" value="0" aria-label="試合時間の秒">
       <span>秒</span>
@@ -191,8 +191,10 @@
     </div>
     <div class="disp" id="dMatch">20:00</div>
     <div class="adj">
-      <span>秒</span>
+      <select id="pickMMin" aria-label="試合時間の分を選ぶ"></select>
+      <span>分</span>
       <select id="pickMSec" aria-label="試合時間の秒を選ぶ"></select>
+      <span>秒</span>
     </div>
     <div class="btns">
       <button class="gb silver" id="gMatch" aria-label="試合タイマー開始">START</button>
@@ -210,7 +212,7 @@
       </div>
     </div>
     <div class="custom" id="cSet" hidden>
-      <input type="number" id="sMin" min="0" max="180" inputmode="numeric" value="3" aria-label="セット時間の分">
+      <input type="number" id="sMin" min="0" max="99" inputmode="numeric" value="3" aria-label="セット時間の分">
       <span>分</span>
       <input type="number" id="sSec" min="0" max="59" inputmode="numeric" value="0" aria-label="セット時間の秒">
       <span>秒</span>
@@ -218,8 +220,10 @@
     </div>
     <div class="disp" id="dSet">03:00</div>
     <div class="adj">
-      <span>秒</span>
+      <select id="pickSMin" aria-label="セット時間の分を選ぶ"></select>
+      <span>分</span>
       <select id="pickSSec" aria-label="セット時間の秒を選ぶ"></select>
+      <span>秒</span>
     </div>
     <div class="btns">
       <button class="gb amber" id="gSet" aria-label="セットタイマー開始">START</button>
@@ -236,7 +240,7 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const MAX_SEC = 180 * 60;
+  const MAX_SEC = 99 * 60 + 59;
   let audioCtx = null;
   let ready = false; // タイマー生成後に両方ボタンの表示を更新するためのフラグ
 
@@ -291,6 +295,7 @@
     this.endAt = 0;
     this.disp = o.disp; this.panel = o.panel; this.goBtn = o.goBtn; this.rstBtn = o.rstBtn;
     this.secSel = o.secSel;
+    this.minSel = o.minSel;
     this.timer = null;
     this.restore();
     this.render();
@@ -331,6 +336,7 @@
   Timer.prototype.render = function(){
     this.disp.textContent = fmt(this.remain);
     if (this.secSel) this.secSel.value = String(Math.ceil(this.remain) % 60);
+    if (this.minSel) this.minSel.value = String(Math.min(99, Math.floor(Math.ceil(this.remain) / 60)));
     this.goBtn.textContent = this.running ? 'PAUSE' : 'START';
     this.goBtn.classList.toggle('pause', this.running);
     this.goBtn.classList.toggle('silver', !this.running && this.goBtn.dataset.kind === 'silver');
@@ -362,9 +368,8 @@
     this.save(); keepAwake(); this.render();
   };
   // 秒を選んで設定（分はそのまま、動いていても止まっていても使える）
-  Timer.prototype.setSec = function(s){
-    const m = Math.floor(Math.ceil(this.remain) / 60);
-    const sec = m * 60 + s;
+  Timer.prototype.setTime = function(sec){
+    sec = Math.min(MAX_SEC, Math.max(0, sec));
     if (this.running){
       this.endAt = Date.now() + sec * 1000;
       this.resync();
@@ -373,6 +378,14 @@
       this.render();
     }
     this.save();
+  };
+  Timer.prototype.setSec = function(s){
+    const m = Math.min(99, Math.floor(Math.ceil(this.remain) / 60));
+    this.setTime(m * 60 + s);
+  };
+  Timer.prototype.setMin = function(m){
+    const s = Math.ceil(this.remain) % 60;
+    this.setTime(m * 60 + s);
   };
   // 1秒単位の微調整（旧機能・未使用）
   Timer.prototype.adjust = function(d){
@@ -406,8 +419,8 @@
 
   $('gMatch').dataset.kind = 'silver';
   $('gSet').dataset.kind = 'amber';
-  const match = new Timer({key:'mbt-match', label:'試合時間', defaultMin:20, disp:$('dMatch'), panel:$('pMatch'), goBtn:$('gMatch'), rstBtn:$('rMatch'), secSel:$('pickMSec')});
-  const set = new Timer({key:'mbt-set', label:'セット時間', defaultMin:3, disp:$('dSet'), panel:$('pSet'), goBtn:$('gSet'), rstBtn:$('rSet'), secSel:$('pickSSec')});
+  const match = new Timer({key:'mbt-match', label:'試合時間', defaultMin:20, disp:$('dMatch'), panel:$('pMatch'), goBtn:$('gMatch'), rstBtn:$('rMatch'), secSel:$('pickMSec'), minSel:$('pickMMin')});
+  const set = new Timer({key:'mbt-set', label:'セット時間', defaultMin:3, disp:$('dSet'), panel:$('pSet'), goBtn:$('gSet'), rstBtn:$('rSet'), secSel:$('pickSSec'), minSel:$('pickSMin')});
   const timers = [match, set];
 
   $('gMatch').onclick = () => match.toggle();
@@ -424,8 +437,19 @@
   }
   fillSec($('pickMSec'));
   fillSec($('pickSSec'));
+  function fillMin(sel){
+    for (let i = 0; i <= 99; i++){
+      const op = document.createElement('option');
+      op.value = i; op.textContent = String(i).padStart(2, '0');
+      sel.appendChild(op);
+    }
+  }
+  fillMin($('pickMMin'));
+  fillMin($('pickSMin'));
   $('pickMSec').onchange = e => match.setSec(Number(e.target.value));
   $('pickSSec').onchange = e => set.setSec(Number(e.target.value));
+  $('pickMMin').onchange = e => match.setMin(Number(e.target.value));
+  $('pickSMin').onchange = e => set.setMin(Number(e.target.value));
   match.render(); set.render();
 
   // 両方まとめて開始・一時停止（どちらかが動いていれば両方止める）
@@ -457,7 +481,7 @@
   function customSec(minId, secId){
     const m = parseInt($(minId).value || '0', 10);
     const s = parseInt($(secId).value || '0', 10);
-    return (Math.max(0, m) * 60) + Math.min(59, Math.max(0, s));
+    return (Math.min(99, Math.max(0, m)) * 60) + Math.min(59, Math.max(0, s));
   }
   $('mApply').onclick = () => { const sec = customSec('mMin','mSec'); if (sec > 0) match.setTotal(sec); };
   $('sApply').onclick = () => { const sec = customSec('sMin','sSec'); if (sec > 0) set.setTotal(sec); };
